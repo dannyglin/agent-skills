@@ -1,32 +1,131 @@
 # Agent Skills
 
-**Production-grade engineering skills for AI coding agents.**
+**Take a GitHub issue to a verified draft pull request with Codex.** Plan the change, keep edits within scope, run the project's checks and pick up where you left off after a restart.
 
-Skills encode the workflows, quality gates, and best practices that senior engineers use when building software. These ones are packaged so AI agents follow them consistently across every phase of development.
+This fork adds a terminal launcher and a resumable workflow to [Addy Osmani’s Agent Skills](https://github.com/addyosmani/agent-skills). You can also use the 27 skills individually.
 
-<a href="https://trendshift.io/repositories/25200" target="_blank"><img src="https://trendshift.io/api/badge/repositories/25200" alt="addyosmani%2Fagent-skills | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
+[Quick start](#quick-start) · [Commands](#terminal-commands) · [Walkthrough](#from-issue-to-draft-pr) · [Skill catalog](#all-27-skills) · [Operator guide](skills/engineering-orchestrator/guide.md)
 
-![Addy's Agent Skills](https://addyosmani.com/assets/images/addys-agent-skills.jpg)
+## Quick start
 
+Use Bash or Zsh, Git, Node.js 20+ and an authenticated Codex CLI. For GitHub commands, install [GitHub CLI](https://cli.github.com/) with GraphQL pagination support and sign in to GitHub.com.
+
+Clone this fork once. Run these commands in the same shell. If you already have the checkout, start with `cd`.
+
+```bash
+git clone https://github.com/dannyglin/agent-skills.git
+cd agent-skills
+engineer="$PWD/scripts/engineer"
+flow="$PWD/skills/engineering-orchestrator/scripts/flow.sh"
+"$engineer" --preview draft 123
 ```
-  DEFINE          PLAN           BUILD          VERIFY         REVIEW          SHIP
- ┌──────┐      ┌──────┐      ┌──────┐      ┌──────┐      ┌──────┐      ┌──────┐
- │ Idea │ ───▶ │ Spec │ ───▶ │ Code │ ───▶ │ Test │ ───▶ │  QA  │ ───▶ │  Go  │
- │Refine│      │  PRD │      │ Impl │      │Debug │      │ Gate │      │ Live │
- └──────┘      └──────┘      └──────┘      └──────┘      └──────┘      └──────┘
-  /spec          /plan          /build        /test         /review       /ship
+
+The preview prints the instructions Codex would receive. It runs without starting Codex, changing files or contacting GitHub. The two variables hold absolute paths for this shell session.
+
+**Switch to the project you want to work on.** Replace the path below with a trusted Git checkout whose `origin` points to GitHub.com.
+
+```bash
+cd /path/to/your-project
+git remote get-url origin
+gh auth status --hostname github.com
+"$engineer" onboard
 ```
 
----
+Start with `onboard` for a read-only tour of the repository. To see what the helper detects without launching Codex, run `"$flow" onboard`. The launcher reads the cloned files directly. No global plugin installation is required.
 
-## Local engineering workflow
+## What this fork adds
 
-This checkout adds a [resumable issue-to-PR workflow](skills/engineering-orchestrator/guide.md).
-Use this local copy for the extension. The upstream install commands below fetch Addy’s published version.
+| Area | Upstream v0.6.20 | This fork |
+| --- | --- | --- |
+| Skills | 26 reusable engineering skills | Adds [engineering-orchestrator](skills/engineering-orchestrator/SKILL.md) as skill 27 |
+| Getting started | Choose skills or use host-specific commands | Start a Codex session with a task, issue or PR number |
+| Continuity | Context and planning guidance | Save task scope, decisions, check results and next steps across sessions |
+| Verification | Testing and review procedures | Pin check commands and bind passing evidence to the commit and base |
+| GitHub | Git and CI guidance | Publish a draft, inspect threads, monitor checks and track repair attempts |
 
-## Commands
+[Compare the initial implementation with upstream](https://github.com/dannyglin/agent-skills/compare/6d9652e...a6d878c)
 
-10 slash commands that map to the development lifecycle. Each one activates the right skills automatically.
+## Terminal commands
+
+Run these from the target project. Replace `123` with your issue number and `456` with the PR number GitHub assigns. Add `--preview` before any mode to inspect the prompt first.
+
+| Command | What Codex does | Access requested |
+| --- | --- | --- |
+| `"$engineer" onboard` | Identify conventions, owners, tests and CI | Read-only |
+| `"$engineer" epic "Add weekly schedules"` | Draft an epic and ordered child issues in chat | Read-only |
+| `"$engineer" plan 123` | Read the issue and propose an implementation plan | Read-only |
+| `"$engineer" local 123` | Implement, commit, test and review locally | Local writes |
+| `"$engineer" draft 123` | Push the task branch, open or update a draft and monitor CI | Local writes and remote publication |
+| `"$engineer" review 456` | Review a PR and return findings | Read-only |
+| `"$engineer" feedback 456` | Triage comments and draft replies in chat | Read-only |
+| `"$engineer" resume 123` | Report saved progress, stale evidence and next steps | Read-only |
+| `"$engineer" repair 123` | Investigate CI failures and commit corrections locally | Local writes |
+| `"$engineer" post-merge 123` | Inspect the tracked PR and available deployment evidence | Read-only |
+
+**Running `draft` authorizes publication**, including verified CI corrections to the same branch. The launcher instructs Codex to stop before marking the PR ready, approving, merging, posting comments or deploying. Use `local` if you want to inspect commits before anything is pushed.
+
+## From issue to draft PR
+
+Suppose issue **#123** says the waiver page counts completed games. The acceptance test is simple. A player with four games this week and two completed games should show two remaining.
+
+1. **Plan.** Run `"$engineer" plan 123` to inspect the issue, related code and existing tests. Confirm how in-progress and postponed games should count.
+2. **Build locally.** Run `"$engineer" local 123`. The workflow creates a task branch, records scope, reproduces the bug, implements the fix and checks the committed change. Review the diff against the project's base branch.
+3. **Publish.** Run `"$engineer" draft 123` when you're ready to push. The workflow rechecks the handoff, uses the project PR template and returns the draft URL. You can also start directly with this mode.
+4. **Handle feedback.** If GitHub assigns PR **#456**, run `"$engineer" feedback 456`. For a failed check, use `"$engineer" repair 123` to keep corrections local. Run `draft 123` again to publish verified corrections.
+5. **Verify the outcome.** After the team merges the PR, run `"$engineer" post-merge 123`. Check the deployment and smoke-test the original example before closing the handoff.
+
+## Architecture and agent coordination
+
+```mermaid
+flowchart TD
+    A["Terminal launcher"] --> B["Codex reads the workflow"]
+    B --> C["Select skills and review scope"]
+    B <--> D["Local Git task state"]
+    C --> E["Implement and commit"]
+    E --> F{"Checks and review current?"}
+    F -->|No| E
+    F -->|Yes| G{"Draft authorized?"}
+    G -->|No| H["Local handoff"]
+    G -->|Yes| I["Push draft and inspect CI"]
+    I -->|Repair within budget| E
+    I -->|Pass or blocker| J["Report evidence for human review"]
+```
+
+The [launcher](scripts/engineer) starts the session. The [workflow instructions](skills/engineering-orchestrator/SKILL.md) guide the host agent. The [Git helper](skills/engineering-orchestrator/lib/flow.js) checks local state and the [GitHub adapter](skills/engineering-orchestrator/lib/github.js) reads PRs and publishes drafts.
+
+Run `"$flow" route medium` to see the suggested skills and budgets. Tasks range from `trivial` to `critical`. The host can assign independent reviews when delegation is available and authorized. It consolidates findings and resolves disagreements against the code. Parallel writers should use separate worktrees and disjoint file scopes. The helper creates worktrees on request and leaves agent scheduling to the host.
+
+## Task recovery and metrics
+
+The helper stores task records under `engineering-flow/` in Git's common directory. Worktrees of the same clone share records. A fresh clone starts without them. Keep credentials out of notes, arguments and review summaries.
+
+```bash
+"$flow" resume 123
+"$flow" metrics
+```
+
+The first command reports the task's branch, scope, evidence and next action. The second summarizes local tasks, completed handoffs, first-check successes, failed checks, repair attempts and repeated feedback categories. Use recurring feedback to propose a test or team rule. These counts describe this clone only.
+
+Read the [operator guide](skills/engineering-orchestrator/guide.md) for worktree setup, pinned test suites, recovery after interruption and recording deployment evidence.
+
+## GitHub, CI and safeguards
+
+- **Before pushing**, the helper checks the branch, file scope, working tree, base and reviewed commit. A changed commit or base requires fresh verification. The first check pins the command arguments for subsequent runs.
+- **During publication**, the helper checks the push destination and remote branch. It refuses a competing head or an existing non-draft PR and uses a normal push.
+- **During CI**, `"$flow" watch 123 10` samples up to ten times, 30 seconds apart while pending. The maximum is 60 samples. Each task allows one to three distinct repair attempts according to its level.
+- **During review**, `"$flow" inspect 456` retrieves PR details and paginated threads. It includes the five latest comments per thread. Follow the comment links for longer discussions.
+- **Before merging**, verify required checks and approvals on GitHub. The helper records a local review statement. Branch protection and required reviews remain the server-side controls.
+
+## Using individual skills
+
+The Codex launcher needs the full checkout. For individual skills in a compatible host, browse this fork or select a skill with the [skills CLI](https://github.com/vercel-labs/skills).
+
+```bash
+npx skills add dannyglin/agent-skills --list
+npx skills add dannyglin/agent-skills --skill code-review-and-quality
+```
+
+For Claude Code, run `claude --plugin-dir /absolute/path/to/agent-skills` from your target project. Point it at this clone because the inherited [Claude marketplace entry](.claude-plugin/marketplace.json) references upstream. Claude Code provides the following slash commands. Use `/agent-skills:review` if `/review` is already taken.
 
 | What you're doing | Command | Key principle |
 |-------------------|---------|---------------|
@@ -41,188 +140,11 @@ Use this local copy for the extension. The upstream install commands below fetch
 | Simplify the code | `/code-simplify` | Clarity over cleverness |
 | Ship to production | `/ship` | Faster is safer |
 
-In Claude Code these install as plugin commands. Where a built-in command has the same name, as `/review` does, use the namespaced form: `/agent-skills:review`.
+See the [adoption guide](docs/adoption-guide.md) and host guides for [Codex](docs/codex-setup.md), [Cursor](docs/cursor-setup.md), [Gemini CLI](docs/gemini-cli-setup.md), [Antigravity](docs/antigravity-setup.md), [Windsurf](docs/windsurf-setup.md), [OpenCode](docs/opencode-setup.md), [Copilot](docs/copilot-setup.md), [Copilot CLI](docs/copilot-cli-setup.md), [Command Code](docs/commandcode-setup.md) and [other hosts](docs/other-hosts.md). Some guides use the upstream repository in examples. Choose this clone to include the extension.
 
-Want fewer manual steps once the spec exists? **`/build auto`** generates the plan and implements every task in a single approved pass — you approve the plan once, then it runs autonomously. It removes the human stepping *between* tasks, not the verification: every task is still test-driven and committed individually, and it pauses on failures or risky steps.
+## All 27 skills
 
-Skills also activate automatically based on what you're doing — designing an API triggers `api-and-interface-design`, building UI triggers `frontend-ui-engineering`, and so on.
-
----
-
-## Quick Start
-
-**Fastest path — any agent, one command.** The open [skills CLI](https://github.com/vercel-labs/skills) installs into 70+ agents (Claude Code, Cursor, Codex, Copilot, Cline, and more):
-
-```bash
-npx skills add addyosmani/agent-skills            # install upstream skills
-npx skills add addyosmani/agent-skills --list     # browse before installing
-```
-
-Or grab individual skills:
-
-```bash
-npx skills add addyosmani/agent-skills --skill code-review-and-quality   # five-axis review before merge
-npx skills add addyosmani/agent-skills --skill interview-me              # requirements interrogation, one question at a time
-npx skills add addyosmani/agent-skills --skill test-driven-development   # red-green-refactor, enforced
-```
-
-Prefer a native integration? Pick your tool below.
-
-<details>
-<summary><b>Claude Code (recommended)</b></summary>
-
-**Marketplace install:**
-
-```
-/plugin marketplace add addyosmani/agent-skills
-/plugin install agent-skills@addy-agent-skills
-```
-
-> **SSH errors?** The marketplace clones repos via SSH. If you don't have SSH keys set up on GitHub, either [add your SSH key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account) or use the full HTTPS URL to force HTTPS cloning during the marketplace-add step:
-> ```bash
-> /plugin marketplace add https://github.com/addyosmani/agent-skills.git
-> /plugin install agent-skills@addy-agent-skills
-> ```
->
-> If `/plugin install` still fails with `git@github.com: Permission denied (publickey)` on Windows or macOS, the recommended workaround is to configure Git once to rewrite GitHub SSH URLs to HTTPS for subprocess clones:
-> ```bash
-> git config --global url."https://github.com/".insteadOf git@github.com:
-> ```
-
-**Local / development:**
-
-```bash
-git clone https://github.com/addyosmani/agent-skills.git
-claude --plugin-dir /path/to/agent-skills
-```
-
-</details>
-
-<details>
-<summary><b>Cursor</b></summary>
-
-Put workflow skills under `.cursor/skills/` (sync from `agent-skills/skills/`) and short policies in `.cursor/rules/*.mdc` — do not paste full skills into rules. Both directories live in your project; this repo does not ship a `.cursor/` folder. See [docs/cursor-setup.md](docs/cursor-setup.md).
-
-</details>
-
-<details>
-<summary><b>Antigravity CLI</b></summary>
-
-Install as a native plugin for skills and subagents. In affected Antigravity CLI releases, legacy command TOMLs are reported as converted but their wrapper commands are not discoverable; invoke the underlying namespaced skills directly. See [docs/antigravity-setup.md](docs/antigravity-setup.md#lifecycle-workflows-and-command-compatibility).
-
-**Install from the repo:**
-
-```bash
-agy plugin install https://github.com/addyosmani/agent-skills.git
-```
-
-**Install from a local clone:**
-
-```bash
-git clone https://github.com/addyosmani/agent-skills.git
-agy plugin install ./agent-skills
-```
-
-</details>
-
-<details>
-<summary><b>Gemini CLI</b></summary>
-
-Install as native skills for auto-discovery, or add to `GEMINI.md` for persistent context. See [docs/gemini-cli-setup.md](docs/gemini-cli-setup.md).
-
-**Install from the repo:**
-
-```bash
-gemini skills install https://github.com/addyosmani/agent-skills.git --path skills
-```
-
-**Install from a local clone:**
-
-```bash
-gemini skills install ./agent-skills/skills/
-```
-
-</details>
-
-<details>
-<summary><b>Windsurf</b></summary>
-
-Add skill contents to your Windsurf rules configuration. See [docs/windsurf-setup.md](docs/windsurf-setup.md).
-
-</details>
-
-<details>
-<summary><b>OpenCode</b></summary>
-
-Copy skills to `.opencode/skills/` (or `~/.config/opencode/skills/`), add a project-local `AGENTS.md`, and use the built-in `skill` tool for agent-driven execution. Optional slash commands can be added under `.opencode/commands/`.
-
-See [docs/opencode-setup.md](docs/opencode-setup.md).
-
-</details>
-
-<details>
-<summary><b>GitHub Copilot</b></summary>
-
-Use agent definitions from `agents/` as Copilot personas and skill content in `.github/copilot-instructions.md`. The lifecycle slash commands (`/spec`, `/plan`, `/build`, `/test`, `/review`, `/ship`) are Claude Code commands and do not appear in Copilot; invoke the skills by name (`/spec-driven-development`, …) instead. See [docs/copilot-setup.md](docs/copilot-setup.md).
-
-Using the standalone `copilot` CLI? Install it as a plugin — see [docs/copilot-cli-setup.md](docs/copilot-cli-setup.md).
-
-</details>
-
-<details>
-  <summary><b>Kiro IDE & CLI </b></summary>
-  Skills for Kiro reside under ".kiro/skills/" and can be stored under Project or Global level. Kiro also supports Agents.md. See Kiro docs at https://kiro.dev/docs/skills/
-</details>
-
-<details>
-<summary><b>Codex</b></summary>
-
-Install as a native Codex plugin (Codex CLI v0.122+):
-
-```bash
-codex plugin marketplace add addyosmani/agent-skills
-codex plugin add agent-skills@agent-skills
-```
-
-The first command registers the marketplace; the second installs the plugin. Codex reads the root `skills/` directory directly through `.codex-plugin/plugin.json`. Once installed, invoke skills in chat using `@` (e.g., `@spec-driven-development`). See [docs/codex-setup.md](docs/codex-setup.md) for local installation and troubleshooting.
-
-</details>
-
-<details>
-<summary><b>Command Code</b></summary>
-
-Install natively with the built-in `cmd skills` command. Command Code clones the repo, discovers every `SKILL.md`, and installs into `.commandcode/skills/`:
-
-```bash
-cmd skills add addyosmani/agent-skills            # pick skills to install (project)
-cmd skills add addyosmani/agent-skills --global   # install for all projects (~/.commandcode/skills/)
-cmd skills add addyosmani/agent-skills -s spec-driven-development  # install a specific skill
-```
-
-Installed skills show up in the TUI slash menu, e.g. `/spec-driven-development`. See [docs/commandcode-setup.md](docs/commandcode-setup.md).
-
-</details>
-
-<details>
-<summary><b>Other Agents</b></summary>
-
-Skills are plain Markdown - they work with any agent that accepts system prompts or instruction files. See [docs/getting-started.md](docs/getting-started.md). Hosts that install the pack but aren't listed above are in [docs/other-hosts.md](docs/other-hosts.md).
-
-</details>
-
-
-
----
-
-## Adoption
-
-Already installed? How you roll the pack out depends on your codebase. The **[Adoption Guide](docs/adoption-guide.md)** covers two paths: the full lifecycle from day one for a greenfield project, or an incremental, verification-first rollout for an established codebase.
-
----
-
-## All 27 Skills
-
-The commands above are entry points. The pack includes 27 skills total — 26 lifecycle skills plus the `using-agent-skills` meta-skill. Each skill is a structured workflow with steps, verification gates, and anti-rationalization tables. You can also reference any skill directly.
+Use the catalog to pick one workflow or let your agent select skills as needed.
 
 ### Meta - Discover which skill applies
 
@@ -290,7 +212,7 @@ The commands above are entry points. The pack includes 27 skills total — 26 li
 
 ## Agent Personas
 
-Pre-configured specialist personas for targeted reviews:
+These five profiles are available to compatible hosts. The Codex launcher does not register them as Codex subagents.
 
 | Agent | Role | Perspective |
 |-------|------|-------------|
@@ -320,93 +242,50 @@ Quick-reference material that skills pull in when needed:
 
 ---
 
-## How Skills Work
+## Repository structure
 
-Every skill follows a consistent anatomy:
+| Path | Contents |
+| --- | --- |
+| [scripts/engineer](scripts/engineer) | Codex session launcher and mode permissions |
+| [skills/engineering-orchestrator/](skills/engineering-orchestrator/) | Orchestration instructions, operator guide and executable helpers |
+| [skills/](skills/) | All 27 workflows |
+| [agents/](agents/) and [references/](references/) | Five reviewer personas and shared checklists |
+| [.codex-plugin/](.codex-plugin/) and [.agents/plugins/](.agents/plugins/) | Codex plugin and marketplace metadata |
+| [.claude/commands/](.claude/commands/), [.gemini/commands/](.gemini/commands/) and [commands/](commands/) | Host-specific command wrappers |
+| [scripts/](scripts/), [evals/](evals/) and [.github/workflows/](.github/workflows/) | Test suites, routing fixtures, validators and CI |
+| [docs/](docs/) | Host setup, adoption and contribution guides |
 
+## Testing and evaluation
+
+Run these from the **agent-skills checkout** with Node.js 24 or later and Bash. The test fixtures use disposable Git repositories.
+
+```bash
+node --test scripts/*-test.js scripts/lib/*-test.js
+node scripts/validate-skills.js
+node scripts/run-evals.js --min-rank1 95
 ```
-┌─────────────────────────────────────────────────┐
-│  SKILL.md                                       │
-│                                                 │
-│  ┌─ Frontmatter ─────────────────────────────┐  │
-│  │ name: lowercase-hyphen-name               │  │
-│  │ description: Guides agents through [task].│  │
-│  │              Use when…                    │  │
-│  └───────────────────────────────────────────┘  │                                                                                                
-│  Overview         → What this skill does        │
-│  When to Use      → Triggering conditions       │
-│  Process          → Step-by-step workflow       │
-│  Rationalizations → Excuses + rebuttals         │
-│  Red Flags        → Signs something's wrong     │
-│  Verification     → Evidence requirements       │
-└─────────────────────────────────────────────────┘
-```
 
-**Key design choices:**
+| Check | Local results for [the workflow implementation](https://github.com/dannyglin/agent-skills/commit/a6d878c44a967208981cf8d84c8923bd66df7290) |
+| --- | --- |
+| Automated tests | 435 passed, including 11 workflow tests |
+| Skill validation | 27 skills and 5 personas, zero errors or warnings |
+| Routing and schema checks | 175 passed. The intended skill ranked first for 114 of 115 positive prompts. |
 
-- **Process, not prose.** Skills are workflows agents follow, not reference docs they read. Each has steps, checkpoints, and exit criteria.
-- **Anti-rationalization.** Every skill includes a table of common excuses agents use to skip steps (e.g., "I'll add tests later") with documented counter-arguments.
-- **Verification is non-negotiable.** Every skill ends with evidence requirements - tests passing, build output, runtime data. "Seems right" is never sufficient.
-- **Progressive disclosure.** The `SKILL.md` is the entry point. Supporting references load only when needed, keeping token usage minimal.
+The [workflow tests](scripts/engineering-workflow-test.js) exercise scope violations, stale checks, worktree isolation, retries and draft updates. They simulate GitHub responses. The routing score measures skill selection only.
 
----
+## Limitations and roadmap
 
-## Project Structure
+| Current boundary | Candidate improvement |
+| --- | --- |
+| Monitoring ends with the interactive session. | Resume on GitHub events with explicit authorization. |
+| The helper supports GitHub.com and same-repository draft publication. | Exercise the full draft lifecycle in a disposable live repository and extend provider support. |
+| The host coordinates available reviewers. | Automate worktree ownership and task scheduling across multiple agents. |
+| Deployment evidence comes from the operator. | Integrate deployment status and smoke-test results. |
 
-The portable core stays in shared directories. Host-specific paths are native discovery conventions, not branding aliases; renaming or merging them would break the tools that scan those exact locations.
+## Contributing and credits
 
-| Layer / consumer | Repository paths | Purpose |
-|---|---|---|
-| Shared workflow core | `skills/` (27 skills) | Portable `SKILL.md` workflows used by every integration |
-| Shared review material | `agents/` (5 personas), `references/` (7 checklists) | Specialist reviewers and pack-level checklists carried by whole-repo installs |
-| Claude Code adapter | `.claude/commands/` (10 commands), `.claude-plugin/`, `hooks/` | Slash-command wrappers, marketplace metadata, and lifecycle hooks |
-| Gemini CLI adapter | `.gemini/commands/` (10 commands) | Gemini-native TOML command wrappers |
-| Antigravity CLI adapter | `commands/` (10 commands), `plugin.json` | Legacy TOML wrappers and the root plugin manifest; see the [known wrapper limitation](docs/antigravity-setup.md#lifecycle-workflows-and-command-compatibility) |
-| Codex adapter | `.codex-plugin/`, `.agents/plugins/` | Codex plugin metadata and marketplace registration; Codex consumes `skills/` directly |
-| GitHub Copilot CLI adapter | `plugin.json` | Root plugin metadata; Copilot CLI discovers `skills/` by convention and does not register the lifecycle wrappers |
-| Contributor tooling | `scripts/`, `evals/` (27 case files), `.github/workflows/` | Validation, routing evals, and CI |
-| Documentation | `docs/` | Universal guidance and per-tool setup guides |
+Start with the [contribution guide](CONTRIBUTING.md), [skill format](docs/skill-anatomy.md) and [developer onboarding](docs/developer-onboarding.md). For workflow changes, include a reproducible test and describe what can change locally or on GitHub.
 
-Tools without a checked-in adapter directory install or copy the shared `skills/` core into their own native location. The [Quick Start](#quick-start) links the setup guide for each supported host.
+[Danny Lin](https://github.com/dannyglin) maintains this extension. It builds on [Agent Skills](https://github.com/addyosmani/agent-skills), created by [Addy Osmani](https://github.com/addyosmani) with contributions from [Federico Bartoli](https://github.com/federicobartoli), [Joan León](https://github.com/nucliweb) and the upstream community.
 
----
-
-## Why Agent Skills?
-
-AI coding agents default to the shortest path - which often means skipping specs, tests, security reviews, and the practices that make software reliable. Agent Skills gives agents structured workflows that enforce the same discipline senior engineers bring to production code.
-
-Each skill encodes hard-won engineering judgment: *when* to write a spec, *what* to test, *how* to review, and *when* to ship. These aren't generic prompts - they're the kind of opinionated, process-driven workflows that separate production-quality work from prototype-quality work.
-
-Skills bake in best practices from Google's engineering culture — including concepts from [Software Engineering at Google](https://abseil.io/resources/swe-book) and Google's [engineering practices guide](https://google.github.io/eng-practices/). You'll find Hyrum's Law in API design, the Beyonce Rule and test pyramid in testing, change sizing and review speed norms in code review, Chesterton's Fence in simplification, trunk-based development in git workflow, Shift Left and feature flags in CI/CD, and a dedicated deprecation skill treating code as a liability. These aren't abstract principles — they're embedded directly into the step-by-step workflows agents follow.
-
----
-
-## How it compares
-
-Wondering how this stacks up against [Superpowers](https://github.com/obra/superpowers) or [Matt Pocock's skills](https://github.com/mattpocock/skills)? See **[docs/comparison.md](docs/comparison.md)** for an honest, side-by-side look at how the three are shaped differently and when to reach for each — including a link to a controlled [head-to-head experiment](https://www.linkedin.com/pulse/superpowers-vs-agent-skills-faster-shipping-safer-reasoning-om-mishra-dzakf/).
-
----
-
-## Contributing
-
-Skills should be **specific** (actionable steps, not vague advice), **verifiable** (clear exit criteria with evidence requirements), **battle-tested** (based on real workflows), and **minimal** (only what's needed to guide the agent).
-
-See [docs/skill-anatomy.md](docs/skill-anatomy.md) for the format specification, [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines, and [docs/advanced-per-agent-configuration.md](docs/advanced-per-agent-configuration.md) for applying model routing, tool restrictions, and other per-agent runtime controls without breaking the portable `SKILL.md` frontmatter.
-
----
-
-## Team
-
-agent-skills is built and maintained by:
-
-| | Name | GitHub | Role |
-|---|------|--------|------|
-| <img src="https://github.com/addyosmani.png?size=120" width="60" height="60" alt="Addy Osmani"> | **Addy Osmani** | [@addyosmani](https://github.com/addyosmani) | Creator |
-| <img src="https://github.com/federicobartoli.png?size=120" width="60" height="60" alt="Federico Bartoli"> | **Federico Bartoli** | [@federicobartoli](https://github.com/federicobartoli) | Collaborator |
-| <img src="https://github.com/nucliweb.png?size=120" width="60" height="60" alt="Joan León"> | **Joan León** | [@nucliweb](https://github.com/nucliweb) | Collaborator |
-
----
-
-## License
-
-MIT - use these skills in your projects, teams, and tools.
+[MIT License](LICENSE) · Original copyright © 2025 Addy Osmani.
