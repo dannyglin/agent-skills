@@ -4,7 +4,9 @@
 
 This fork adds a terminal launcher and a resumable workflow to [Addy Osmani’s Agent Skills](https://github.com/addyosmani/agent-skills). You can also use the 27 skills individually.
 
-[Quick start](#quick-start) · [Commands](#terminal-commands) · [Walkthrough](#from-issue-to-draft-pr) · [Skill catalog](#all-27-skills) · [Operator guide](skills/engineering-orchestrator/guide.md)
+[Install](#quick-start) · [Compare versions](#what-this-fork-adds) · [Commands](#terminal-commands) · [Issue to PR](#from-issue-to-draft-pr) · [Architecture](#architecture-and-agent-coordination) · [27 skills](#all-27-skills)
+
+[Resume work](#persistent-task-management) · [CI recovery](#ci-monitoring-and-recovery) · [Safeguards](#workflow-verification-safeguards) · [Metrics](#engineering-metrics) · [Test results](#testing-and-evaluation) · [Roadmap](#limitations-and-roadmap)
 
 ## Quick start
 
@@ -43,7 +45,7 @@ Start with `onboard` for a read-only tour of the repository. To see what the hel
 | Verification | Testing and review procedures | Pin check commands and bind passing evidence to the commit and base |
 | GitHub | Git and CI guidance | Publish a draft, inspect threads, monitor checks and track repair attempts |
 
-[Compare the initial implementation with upstream](https://github.com/dannyglin/agent-skills/compare/6d9652e...a6d878c)
+[See all changes since upstream v0.6.20](https://github.com/dannyglin/agent-skills/compare/6d9652ef3c1d10676d2bd61284e66c86cd3c6b41...main) · [View just the original workflow commit](https://github.com/dannyglin/agent-skills/commit/a6d878c44a967208981cf8d84c8923bd66df7290)
 
 ## Terminal commands
 
@@ -95,26 +97,78 @@ The [launcher](scripts/engineer) starts the session. The [workflow instructions]
 
 Run `"$flow" route medium` to see the suggested skills and budgets. Tasks range from `trivial` to `critical`. The host can assign independent reviews when delegation is available and authorized. It consolidates findings and resolves disagreements against the code. Parallel writers should use separate worktrees and disjoint file scopes. The helper creates worktrees on request and leaves agent scheduling to the host.
 
-## Task recovery and metrics
+## Persistent task management
 
-The helper stores task records under `engineering-flow/` in Git's common directory. Worktrees of the same clone share records. A fresh clone starts without them. Keep credentials out of notes, arguments and review summaries.
+Each task has an ID, a branch, a base branch and a list of files or directories it owns. The helper saves notes, check results, review evidence and PR details in Git’s common directory under `engineering-flow/`. Worktrees share those records. A fresh clone starts with an empty history.
+
+For an existing task, save a handoff from its branch before ending your session. Keep secrets out of notes and command arguments.
 
 ```bash
-"$flow" resume 123
-"$flow" metrics
+"$flow" note 123 "Midnight regression passes. Check postponed games next."
 ```
 
-The first command reports the task's branch, scope, evidence and next action. The second summarizes local tasks, completed handoffs, first-check successes, failed checks, repair attempts and repeated feedback categories. Use recurring feedback to propose a test or team rule. These counts describe this clone only.
+In a new shell, restore the [two launcher paths](#quick-start) and return to the target project. Choose the view you need.
 
-Read the [operator guide](skills/engineering-orchestrator/guide.md) for worktree setup, pinned test suites, recovery after interruption and recording deployment evidence.
+| Command | What you get |
+| --- | --- |
+| `"$flow" resume 123` | JSON with the saved scope, events, current commit and suggested next action |
+| `"$engineer" resume 123` | A read-only Codex summary of progress and blockers |
+| `"$engineer" local 123` | A session that can continue making local commits |
+| `"$engineer" draft 123` | A session authorized to push verified updates to the draft |
 
-## GitHub, CI and safeguards
+If the saved branch differs from your current branch, check `git status` before switching. Preserve unrelated work. The [operator guide](skills/engineering-orchestrator/guide.md) covers isolated worktrees and interrupted writes.
 
-- **Before pushing**, the helper checks the branch, file scope, working tree, base and reviewed commit. A changed commit or base requires fresh verification. The first check pins the command arguments for subsequent runs.
-- **During publication**, the helper checks the push destination and remote branch. It refuses a competing head or an existing non-draft PR and uses a normal push.
-- **During CI**, `"$flow" watch 123 10` samples up to ten times, 30 seconds apart while pending. The maximum is 60 samples. Each task allows one to three distinct repair attempts according to its level.
-- **During review**, `"$flow" inspect 456` retrieves PR details and paginated threads. It includes the five latest comments per thread. Follow the comment links for longer discussions.
-- **Before merging**, verify required checks and approvals on GitHub. The helper records a local review statement. Branch protection and required reviews remain the server-side controls.
+## CI monitoring and recovery
+
+On the task branch, run `"$flow" sync 123` for a single snapshot or `"$flow" watch 123 10` for up to ten samples. While the result is pending, the helper waits 30 seconds between samples. It accepts up to 60 samples per invocation.
+
+```mermaid
+flowchart TD
+    A["Read GitHub checks"] --> B{"Remote head matches local commit?"}
+    B -->|No| C["Inspect competing changes"]
+    B -->|Yes| D{"CI result"}
+    D -->|Pending| E["Wait within the polling limit"]
+    D -->|Failed| F{"New diagnosis and budget left?"}
+    F -->|No| G["Report blocker and evidence"]
+    F -->|Yes| H["Repair locally and rerun checks"]
+    H --> I["Review and push if authorized"]
+    I --> A
+    D -->|Passed| J["Check approvals and open threads"]
+```
+
+If CI fails on issue **#123** and the draft is **PR #456**, follow these steps.
+
+1. Run `"$flow" inspect 456` and inspect the failed job logs. Compare the failure with the base branch. Missing checks remain pending.
+2. Run `"$engineer" repair 123` to investigate and commit a correction locally. The workflow records a new diagnosis before each attempt. Each task allows one to three attempts depending on complexity.
+3. Inspect the correction. Run `"$engineer" draft 123` to authorize updating the same draft. If the failure persists after the budget runs out, report the failed job, attempted repairs and remaining blocker.
+4. Use `"$engineer" feedback 456` to draft responses. The helper retrieves the five latest comments per review thread. Follow the comment links for longer discussions.
+
+## Workflow verification safeguards
+
+| Before the next step | What the helper checks | How to recover |
+| --- | --- | --- |
+| Run checks | The task branch is clean and the committed diff stays in scope. | Inspect unexpected files and separate unrelated changes. |
+| Repeat verification | The original program and arguments remain pinned. | Run `"$flow" check 123` to repeat the saved suite. |
+| Record a review | Passing evidence matches the current commit and local base. | After either changes, rerun checks and review the new diff. |
+| Publish a draft | The destination, remote base and task branch match expectations. Any existing PR must still be a draft. | Inspect remote changes and reconcile them before retrying. Avoid force pushes. |
+| Close the handoff | GitHub reports a merge commit and the operator supplies deployment evidence. | Verify the release and smoke-test the original issue before recording completion. |
+
+These checks apply to the helper’s publication path. Direct Git commands can bypass them. Use GitHub branch protection for mandatory checks and approvals. A local review record does not count as a GitHub approval.
+
+## Engineering metrics
+
+Run `"$flow" metrics` in the target clone. The helper summarizes recorded task events across its worktrees.
+
+| JSON field | What it counts |
+| --- | --- |
+| `tasks` | Tasks started in this clone |
+| `merged` | Tasks closed after confirming a merge and recording deployment evidence |
+| `checks` and `failures` | Completed local suite runs and the subset that failed |
+| `firstCheckPass` | Tasks whose first completed suite run passed |
+| `repairs` | Recorded CI repair attempts, including unsuccessful attempts |
+| `recurringFeedback` | Feedback categories recorded at least twice |
+
+For example, if `timezone` recurs, review the underlying comments and consider a shared boundary test. These local counts exclude work outside the helper. They do not measure repository-wide merge rates or production reliability.
 
 ## Using individual skills
 
