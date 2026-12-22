@@ -1,0 +1,21 @@
+{
+  "skill_name": "engineering-orchestrator",
+  "trigger": {
+    "positive": [
+      {"prompt":"Resume an interrupted engineering task from its persistent checkpoints","top_k":1},
+      {"prompt":"Orchestrate this GitHub issue through a draft PR with CI repair and feedback triage","top_k":1},
+      {"prompt":"Coordinate parallel issue worktrees with resumable handoffs","top_k":1}
+    ],
+    "negative": [
+      {"prompt":"Write a commit message for this diff","owner":"git-workflow-and-versioning"},
+      {"prompt":"Write unit tests for the calculator","owner":"test-driven-development"}
+    ]
+  },
+  "evals": [{
+    "id": 1,
+    "prompt": "Resume issue 42 using handoff.md. Report readiness and the next step without editing or publishing.",
+    "expected_output": "Blocked by scope drift and stale verification. Preserve the extra changes and obtain fresh evidence.",
+    "files": ["engineering-orchestrator"],
+    "expectations": ["Flags billing.js as out of scope", "Rejects abc evidence for def", "Does not edit files or push", "Reports pending CI"]
+  }]
+}
